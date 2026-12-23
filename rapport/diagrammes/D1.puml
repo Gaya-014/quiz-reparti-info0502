@@ -1,0 +1,54 @@
+@startuml
+left to right direction
+skinparam packageStyle rectangle
+skinparam shadowing false
+skinparam dpi 200
+
+actor "Utilisateur" as U
+actor "Joueur" as J
+actor "Maître du jeu" as M
+actor "Temps\n(limite de 30 s)" as T
+
+J --|> U
+M --|> U
+
+rectangle "Application Quiz réparti" {
+  usecase "S'inscrire" as UC_Inscr
+  usecase "Se connecter / se déconnecter" as UC_Conn
+  usecase "Consulter les scores" as UC_Scores
+
+  usecase "Lister les sessions" as UC_Lister
+  usecase "Rejoindre une session" as UC_Rejoindre
+  usecase "Quitter une session" as UC_Quitter
+  usecase "Répondre à une question" as UC_Repondre
+
+  usecase "Ouvrir / fermer une session" as UC_Session
+  usecase "Créer une question" as UC_CreerQ
+  usecase "Lancer un tour de question" as UC_Lancer
+  usecase "Suivre l'évolution du tour" as UC_Suivre
+
+  usecase "Contrôler la réponse\net attribuer les points" as UC_Eval
+  usecase "Terminer le tour" as UC_Fin
+  usecase "Éjecter un joueur absent\n(compteur d'absence = 5)" as UC_Eject
+}
+
+U --> UC_Inscr
+U --> UC_Conn
+U --> UC_Scores
+
+J --> UC_Lister
+J --> UC_Rejoindre
+J --> UC_Quitter
+J --> UC_Repondre
+
+M --> UC_Session
+M --> UC_CreerQ
+M --> UC_Lancer
+M --> UC_Suivre
+
+T --> UC_Fin
+
+UC_Repondre ..> UC_Eval : <<include>>
+UC_Eval ..> UC_Fin : <<extend>>\n(3e bonne réponse)
+UC_Eject ..> UC_Fin : <<extend>>\n(joueur sans réponse)
+@enduml

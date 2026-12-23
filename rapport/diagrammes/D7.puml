@@ -1,0 +1,48 @@
+@startuml
+skinparam monochrome true
+skinparam shadowing false
+skinparam dpi 200
+skinparam sequenceMessageAlign center
+
+actor "Maître\n(prof)" as M
+actor "bob" as J2
+actor "chloe" as J3
+actor "dylan" as J4
+participant "Serveur Quiz\n(TCP 5000)" as S
+participant "Broker MQTT\n(Mosquitto 1883)" as B
+
+== Départ volontaire : bob quitte la session s1 (E6) ==
+J2 -> S : QUITTER_SESSION(sessionId="s1")
+alt bob est dans s1
+  note right of S : Retire bob de s1\n(score conservé dans scores.json)
+  S --> J2 : OK(score=4)
+  J2 -> B : UNSUBSCRIBE(quiz/sessions/s1/questions,\nquiz/sessions/s1/infos)
+  S -> B : PUBLISH quiz/sessions/s1/infos\nJOUEUR_PARTI(nickname="bob")
+  B --> M : callback(JOUEUR_PARTI: bob)
+else bob n'est pas dans s1
+  S --> J2 : ERREUR(code="PAS_DANS_LA_SESSION")
+end
+
+== Déconnexion brutale : chloe ferme son terminal ==
+J3 ->x S : connexion TCP coupée
+note right of S : La lecture sur la socket échoue :\nchloe est retirée de s1 (score conservé)
+S -> B : PUBLISH quiz/sessions/s1/infos\nJOUEUR_PARTI(nickname="chloe")
+B --> M : callback(JOUEUR_PARTI: chloe)
+
+== Éjection : dylan ne répond pas à 5 questions de suite (E5) ==
+loop 5 tours de question
+  note right of S : FIN_QUESTION sans réponse de dylan\nabsence(dylan) + 1
+end
+note right of S : absence(dylan) = 5 -> éjection\n(score conservé)
+S -> B : PUBLISH quiz/joueurs/dylan\nEJECTION(raison="5 questions consécutives sans réponse", score=0)
+B --> J4 : callback(EJECTION)
+S -> B : PUBLISH quiz/sessions/s1/infos\nJOUEUR_EJECTE(nickname="dylan", raison="5 questions consécutives sans réponse")
+B --> M : callback(JOUEUR_EJECTE: dylan)
+
+== dylan revient plus tard ==
+J4 -> S : REJOINDRE_SESSION(sessionId="s1")
+S --> J4 : OK(sessionId="s1", topics={questions, reponses, infos, perso})
+note right of S : Score de dylan retrouvé,\nabsence remise à 0
+S -> B : PUBLISH quiz/sessions/s1/infos\nJOUEUR_ARRIVE(nickname="dylan")
+B --> M : callback(JOUEUR_ARRIVE: dylan)
+@enduml

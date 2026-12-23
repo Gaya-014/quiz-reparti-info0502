@@ -1,0 +1,70 @@
+@startuml
+skinparam monochrome true
+skinparam shadowing false
+skinparam dpi 200
+skinparam sequenceMessageAlign center
+
+actor "Utilisateur\n(ex. prof, alice)" as U
+participant "Serveur Quiz\n(TCP 5000)" as S
+
+== Phase P1 : Inscription ==
+U -> S : INSCRIPTION(nickname="alice", motDePasse="alice123", role="JOUEUR")
+note right of S
+  Vérifie le format des données,
+  l'unicité du nickname et
+  hache le mot de passe (SHA-256)
+end note
+
+alt Inscription valide
+  note right of S : Enregistre dans utilisateurs.json
+  S --> U : OK()
+else Nickname déjà utilisé
+  S --> U : ERREUR(code="NICKNAME_PRIS")
+else Nickname mal formé
+  S --> U : ERREUR(code="NICKNAME_INVALIDE")
+else Données manquantes ou rôle inconnu
+  S --> U : ERREUR(code="DONNEES_INVALIDES")
+end
+
+== Phase P2 : Connexion ==
+U -> S : CONNEXION(nickname="alice", motDePasse="alice123")
+note right of S
+  Calcule l'empreinte SHA-256,
+  compare avec utilisateurs.json et
+  vérifie l'absence de double connexion
+end note
+
+alt Identifiants valides
+  note right of S : Associe la socket TCP à alice
+  S --> U : OK(role="JOUEUR")
+else Mot de passe ou nickname incorrect
+  S --> U : ERREUR(code="IDENTIFIANTS_INCORRECTS")
+else Utilisateur déjà connecté
+  S --> U : ERREUR(code="DEJA_CONNECTE")
+end
+
+== Déconnexion (Phase P2) ==
+U -> S : DECONNEXION()
+note right of S
+  Identifie alice via sa socket TCP,
+  la retire de sa session éventuelle
+  et ferme la connexion
+end note
+S --> U : OK()
+
+== Erreurs communes à toutes les requêtes TCP ==
+U -> S : <requête mal formée ou non authentifiée>
+note right of S
+  Contrôles transversaux :
+  - JSON illisible
+  - type de requête inconnu
+  - requête envoyée avant CONNEXION
+end note
+alt JSON illisible
+  S --> U : ERREUR(code="FORMAT_INVALIDE")
+else Type de requête inconnu
+  S --> U : ERREUR(code="TYPE_INCONNU")
+else Requête avant CONNEXION
+  S --> U : ERREUR(code="NON_CONNECTE")
+end
+@enduml

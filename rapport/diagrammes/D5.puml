@@ -1,0 +1,34 @@
+@startuml
+skinparam monochrome true
+skinparam shadowing false
+skinparam dpi 200
+skinparam sequenceMessageAlign center
+
+actor "Maître du jeu\n(prof)" as M
+participant "Broker MQTT\n(Mosquitto 1883)" as B
+participant "Serveur Quiz\n(Abonné MQTT)" as S
+
+== Phase P4 : Création d'une question ==
+M -> B : PUBLISH quiz/sessions/s1/maitre\nCREER_QUESTION(emetteur="prof",\nenonce="En quelle année Christophe Colomb a-t-il découvert l'Amérique ?",\nreponses=["1492", "en 1492", "mille quatre cent quatre-vingt-douze"])
+B --> S : callback(CREER_QUESTION, emetteur="prof")
+
+note right of S
+  Vérifie que l'émetteur est le maître de s1,
+  et que l'énoncé ainsi que la liste
+  des réponses ne sont pas vides
+end note
+
+alt Émetteur maître de s1 et question valide
+  note right of S
+    Attribue questionId="q2" et
+    sauvegarde dans questions.json
+  end note
+  S -> B : PUBLISH quiz/maitres/prof\nQUESTION_ENREGISTREE(questionId="q2")
+  B --> M : callback(QUESTION_ENREGISTREE: q2)
+else Énoncé vide ou aucune réponse
+  S -> B : PUBLISH quiz/maitres/prof\nERREUR(code="QUESTION_INVALIDE")
+  B --> M : callback(ERREUR: QUESTION_INVALIDE)
+else Émetteur qui n'est pas le maître de s1
+  note right of S : Message ignoré (contrôle de l'émetteur, robustesse)
+end
+@enduml

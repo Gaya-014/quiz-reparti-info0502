@@ -1,0 +1,73 @@
+@startuml
+skinparam monochrome true
+skinparam shadowing false
+skinparam dpi 200
+skinparam sequenceMessageAlign center
+
+actor "Maître\n(prof)" as M
+participant "Broker MQTT\n(Mosquitto 1883)" as B
+participant "Serveur Quiz" as S
+actor "alice" as J1
+actor "dylan" as J4
+
+== 1. Lancement refusé ==
+M -> B : PUBLISH quiz/sessions/s1/maitre\nPOSER_QUESTION(questionId="q9")
+B --> S : callback(POSER_QUESTION, emetteur="prof")
+alt Un tour est déjà en cours
+  S -> B : PUBLISH quiz/maitres/prof\nERREUR(code="TOUR_EN_COURS")
+else La question q9 n'existe pas
+  S -> B : PUBLISH quiz/maitres/prof\nERREUR(code="QUESTION_INCONNUE")
+else Aucun joueur dans s1
+  S -> B : PUBLISH quiz/maitres/prof\nERREUR(code="PAS_DE_JOUEUR")
+end
+B --> M : callback(ERREUR)
+
+== 2. Tour n°2 : question q3 (E4) ==
+M -> B : PUBLISH quiz/sessions/s1/maitre\nPOSER_QUESTION(questionId="q3")
+B --> S : callback(POSER_QUESTION, emetteur="prof")
+note right of S : Démarre le chrono de 30 s
+S -> B : PUBLISH quiz/maitres/prof\nQUESTION_LANCEE(numero=2, questionId="q3")
+B --> M : callback(QUESTION_LANCEE)
+S -> B : PUBLISH quiz/sessions/s1/questions\nQUESTION(numero=2, enonce="Quelle est la capitale de l'Australie ?", duree=30, debut=t0)
+B --> J1 : callback(QUESTION)
+B --> J4 : callback(QUESTION)
+
+J1 -> B : PUBLISH quiz/sessions/s1/reponses\nREPONSE(numero=2, texte="Canberra") [t0 + 8,0 s]
+B --> S : callback(REPONSE, emetteur="alice")
+note right of S : Bonne, rang 1, moins de 10 s -> 7 pts
+S -> B : PUBLISH quiz/joueurs/alice\nRESULTAT_REPONSE(numero=2, correcte=true, rang=1, tempsMs=8000, points=7)
+B --> J1 : callback(RESULTAT_REPONSE)
+
+== 3. Réponse en double ==
+J1 -> B : PUBLISH quiz/sessions/s1/reponses\nREPONSE(numero=2, texte="canberra") [t0 + 12,0 s]
+B --> S : callback(REPONSE, emetteur="alice")
+note right of S : alice a déjà trouvé -> réponse non comptée
+S -> B : PUBLISH quiz/joueurs/alice\nRESULTAT_REPONSE(numero=2, statut="DEJA_TROUVE")
+B --> J1 : callback(RESULTAT_REPONSE)
+
+== 4. Fin au bout de 30 s (moins de 3 bonnes réponses) ==
+note right of S
+  Chrono écoulé (t0 + 30 s).
+  dylan n'a pas répondu à temps -> absence(dylan) + 1
+  Sauvegarde de scores.json
+end note
+S -> B : PUBLISH quiz/sessions/s1/infos\nFIN_QUESTION(numero=2, raison="TEMPS_ECOULE", bonneReponse="Canberra",\ngagnants=[alice 7 pts])
+B --> M : callback(FIN_QUESTION)
+B --> J1 : callback(FIN_QUESTION)
+B --> J4 : callback(FIN_QUESTION)
+S -> B : PUBLISH quiz/maitres/prof\nTOUR_TERMINE(numero=2, raison="TEMPS_ECOULE", gagnants=[alice])
+B --> M : callback(TOUR_TERMINE)
+
+== 5. Réponse arrivée trop tard ==
+J4 -> B : PUBLISH quiz/sessions/s1/reponses\nREPONSE(numero=2, texte="Sydney") [t0 + 31,0 s]
+B --> S : callback(REPONSE, emetteur="dylan")
+note right of S : Arrivée après 30 s -> refusée
+S -> B : PUBLISH quiz/joueurs/dylan\nRESULTAT_REPONSE(numero=2, statut="HORS_DELAI")
+B --> J4 : callback(RESULTAT_REPONSE)
+
+== 6. Émetteur absent de la session (robustesse, E9) ==
+note right of S
+  Une REPONSE dont l'émetteur n'est pas connecté
+  ou n'est pas dans s1 est ignorée sans réponse
+end note
+@enduml

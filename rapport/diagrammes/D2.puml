@@ -1,0 +1,36 @@
+@startuml
+skinparam componentStyle rectangle
+skinparam shadowing false
+skinparam dpi 200
+left to right direction
+
+actor "Joueur(s)\n(ex. alice, bob)" as Joueur
+actor "Maître du jeu\n(ex. prof)" as Maitre
+
+component "Broker MQTT\n(Mosquitto - Port 1883)" as Broker
+component "Serveur Quiz\n(Java - Port TCP 5000)" as Serveur
+database "Fichiers JSON (data/)\nutilisateurs, questions,\nsessions, scores" as Data
+
+' Liens TCP 5000
+Joueur <--> Serveur : **TCP 5000 (requête / réponse JSON)**\nINSCRIPTION, CONNEXION, DECONNEXION,\nLISTER_SESSIONS, REJOINDRE_SESSION,\nQUITTER_SESSION, CONSULTER_SCORES
+
+Maitre <--> Serveur : **TCP 5000 (requête / réponse JSON)**\nINSCRIPTION, CONNEXION, DECONNEXION,\nCREER_SESSION, FERMER_SESSION,\nCONSULTER_SCORES
+
+' Stockage JSON
+Serveur <--> Data : Lecture / Écriture\n(toJson / fromJson)
+
+' Flux MQTT Maître <-> Broker
+Maitre --> Broker : **PUBLISH (MQTT 1883)**\nquiz/sessions/{id}/maitre\n(CREER_QUESTION, POSER_QUESTION)
+
+Broker --> Maitre : **CALLBACK (Abonné)**\nquiz/maitres/{nickname} (QUESTION_ENREGISTREE,\nQUESTION_LANCEE, TOUR_TERMINE, ERREUR)\nquiz/sessions/{id}/questions (QUESTION)\nquiz/sessions/{id}/infos (EVOLUTION, FIN_QUESTION,\nJOUEUR_ARRIVE/PARTI/EJECTE, SESSION_FERMEE)
+
+' Flux MQTT Serveur <-> Broker
+Broker --> Serveur : **CALLBACK (Abonné)**\nquiz/sessions/{id}/maitre\n(CREER_QUESTION, POSER_QUESTION)\nquiz/sessions/{id}/reponses (REPONSE)
+
+Serveur --> Broker : **PUBLISH (MQTT 1883)**\nquiz/sessions/{id}/questions (QUESTION)\nquiz/sessions/{id}/infos (EVOLUTION, FIN_QUESTION,\nJOUEUR_ARRIVE/PARTI/EJECTE, SESSION_FERMEE)\nquiz/joueurs/{nickname} (RESULTAT_REPONSE, EJECTION)\nquiz/maitres/{nickname} (QUESTION_ENREGISTREE,\nQUESTION_LANCEE, TOUR_TERMINE, ERREUR)
+
+' Flux MQTT Joueur <-> Broker
+Joueur --> Broker : **PUBLISH (MQTT 1883)**\nquiz/sessions/{id}/reponses (REPONSE)
+
+Broker --> Joueur : **CALLBACK (Abonné)**\nquiz/sessions/{id}/questions (QUESTION)\nquiz/sessions/{id}/infos (EVOLUTION, FIN_QUESTION,\nJOUEUR_ARRIVE/PARTI/EJECTE, SESSION_FERMEE)\nquiz/joueurs/{nickname} (RESULTAT_REPONSE, EJECTION)
+@enduml

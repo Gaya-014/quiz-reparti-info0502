@@ -1,0 +1,9 @@
+# Fichiers générés par Gradle
+.gradle/
+build/
+
+# Fichiers de VS Code
+.vscode/
+
+# Données créées quand le serveur tourne
+data/*.json

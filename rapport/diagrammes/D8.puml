@@ -1,0 +1,30 @@
+@startuml
+skinparam monochrome true
+skinparam shadowing false
+skinparam dpi 200
+skinparam sequenceMessageAlign center
+
+actor "Utilisateur\n(Joueur ou Maître)" as U
+participant "Serveur Quiz\n(TCP 5000)" as S
+
+== 1. Consultation du classement global ==
+U -> S : CONSULTER_SCORES()
+note right of S
+  Lit les totaux dans scores.json
+  et trie par points décroissants
+end note
+S --> U : OK(classement=[{nickname:"alice", points:7},\n{nickname:"bob", points:4},\n{nickname:"chloe", points:1},\n{nickname:"dylan", points:0}])
+
+== 2. Consultation du classement d'une session ==
+U -> S : CONSULTER_SCORES(sessionId="s1")
+
+alt Session existante (active ou fermée)
+  note right of S
+    Filtre les scores de la session s1
+    et trie par points décroissants
+  end note
+  S --> U : OK(classement=[{nickname:"alice", points:7},\n{nickname:"bob", points:4},\n{nickname:"chloe", points:1},\n{nickname:"dylan", points:0}])
+else Identifiant de session inconnu
+  S --> U : ERREUR(code="SESSION_INCONNUE")
+end
+@enduml

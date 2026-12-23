@@ -1,0 +1,231 @@
+@startuml
+top to bottom direction
+skinparam packageStyle folder
+skinparam classAttributeIconSize 0
+skinparam nodesep 20
+skinparam ranksep 30
+
+package "edu.info0502.quiz.maitre" {
+  class AppMaitre {
+    + main(args : String[]) : void
+  }
+  class MenuMaitre {
+    + demarrer() : void
+  }
+  AppMaitre --> MenuMaitre
+}
+
+package "edu.info0502.quiz.joueur" {
+  class AppJoueur {
+    + main(args : String[]) : void
+  }
+  class MenuJoueur {
+    + demarrer() : void
+  }
+  AppJoueur --> MenuJoueur
+}
+
+package "edu.info0502.quiz.simulateur" {
+  class AppSimulateur {
+    + main(args : String[]) : void
+  }
+  class JoueurAutomatique {
+    + run() : void
+  }
+  AppSimulateur --> JoueurAutomatique
+}
+
+package "edu.info0502.quiz.serveur" {
+  interface ReceptionMqtt {
+    + onMessageMqtt(topic : String, message : String) : void
+  }
+  interface Publieur {
+    + publier(topic : String, message : String) : void
+  }
+
+  class ServeurQuiz {
+    + main(args : String[]) : void
+  }
+  class ServeurTcp {
+    - port : int = 5000
+    + demarrer() : void
+  }
+  class PontMqtt {
+    + connecter() : void
+    + publier(topic : String, message : String) : void
+  }
+  class GestionnaireClient {
+    - socket : Socket
+    + run() : void
+  }
+  class ServiceJeu {
+    + creerQuestion(...) : void
+    + lancerQuestion(...) : void
+    + traiterReponse(...) : void
+  }
+  class TourDeQuestion {
+    - numero : int
+    + enregistrerReponse(...) : void
+    + terminerTour(...) : void
+  }
+  class ServiceQuestions {
+    + enregistrer(...) : Question
+  }
+  class ServiceUtilisateurs {
+    + inscrire(...) : Utilisateur
+    + connecter(...) : Utilisateur
+  }
+  class ServiceSessions {
+    + creerSession(...) : Session
+    + rejoindreSession(...) : Session
+    + quitterSession(...) : void
+    + fermerSession(...) : void
+  }
+  class ServiceScores {
+    + initialiserJoueur(sessionId : String, nickname : String) : void
+    + consulterScores(sessionId : String) : List<Score>
+  }
+  class Session {
+    - sessionId : String
+    - nom : String
+    - maitre : String
+    - ouverte : boolean
+    - joueurs : List<String>
+    - absences : Map<String, Integer>
+  }
+  class CodesErreur {
+    + 18 codes normalises
+  }
+  class Persistance {
+    + sauvegarderAtomique(fichier : Path, contenu : String) : void
+    + charger(...) : void
+  }
+
+  ServeurQuiz --> ServeurTcp
+  ServeurQuiz --> PontMqtt
+  ServeurQuiz --> ServiceJeu
+
+  ServeurTcp "1" *-- "*" GestionnaireClient
+  ServeurTcp --> ServiceJeu
+  GestionnaireClient --> ServiceUtilisateurs
+  GestionnaireClient --> ServiceSessions
+  GestionnaireClient --> ServiceScores
+  GestionnaireClient --> ServiceJeu
+  GestionnaireClient ..> CodesErreur
+
+  PontMqtt ..|> Publieur
+  PontMqtt --> ReceptionMqtt
+  ServiceJeu ..|> ReceptionMqtt
+  ServiceJeu --> Publieur
+  ServiceJeu --> ServiceSessions
+  ServiceJeu --> ServiceQuestions
+  ServiceJeu --> ServiceScores
+  ServiceJeu --> TourDeQuestion
+
+  ServiceSessions "1" *-- "*" Session
+  ServiceUtilisateurs --> Persistance
+  ServiceSessions --> Persistance
+  ServiceQuestions --> Persistance
+  ServiceScores --> Persistance
+}
+
+package "edu.info0502.quiz.commun" {
+  interface EcouteMqtt {
+    + messageRecu(topic : String, message : String) : void
+  }
+  class ClientMqtt {
+    + connecter() : void
+    + abonner(topic : String) : void
+    + desabonner(topic : String) : void
+    + publier(topic : String, message : String) : void
+    + fermer() : void
+  }
+  class ClientTcp {
+    - timeoutMs : int = 10000
+    + envoyer(req : RequeteTcp) : ReponseTcp
+  }
+  class MessageMqtt {
+    - type : String
+    - emetteur : String
+    - horodatage : String
+    - donnees : JsonObject
+  }
+  class RequeteTcp {
+    - type : String
+    - horodatage : String
+    - donnees : JsonObject
+  }
+  class ReponseTcp {
+    - type : String
+    - horodatage : String
+    - donnees : JsonObject
+  }
+
+  class Utilisateur {
+    - nickname : String
+    - motDePasseHash : String
+    - role : Role
+  }
+  enum Role {
+    JOUEUR
+    MAITRE
+  }
+  class Question {
+    - questionId : String
+    - enonce : String
+    - reponses : List<String>
+  }
+  class Score {
+    - nickname : String
+    - points : int
+  }
+  class Bareme {
+    + calculerPoints(rang : int, tempsMs : long) : int
+  }
+  class Config {
+    + getHost() : String
+    + getPortTcp() : int
+    + getBrokerUrl() : String
+  }
+  class Topics {
+    + maitre(sessionId : String) : String
+    + questions(sessionId : String) : String
+    + reponses(sessionId : String) : String
+    + infos(sessionId : String) : String
+    + joueurPerso(nickname : String) : String
+    + maitrePerso(nickname : String) : String
+  }
+  class Dates {
+    + maintenantIso() : String
+  }
+
+  ClientMqtt --> EcouteMqtt
+  ClientMqtt ..> MessageMqtt
+  ClientTcp ..> RequeteTcp
+  ClientTcp ..> ReponseTcp
+  Utilisateur --> Role
+
+  ClientMqtt -[hidden]down-> Utilisateur
+  MessageMqtt -[hidden]down-> Question
+  ClientTcp -[hidden]down-> Bareme
+  RequeteTcp -[hidden]down-> Config
+  ReponseTcp -[hidden]down-> Topics
+}
+
+' Liens inter-modules
+MenuMaitre --> ClientTcp
+MenuMaitre --> ClientMqtt
+MenuJoueur --> ClientTcp
+MenuJoueur --> ClientMqtt
+JoueurAutomatique --> ClientTcp
+JoueurAutomatique --> ClientMqtt
+AppSimulateur ..> Config
+TourDeQuestion ..> Bareme
+
+' Empilement vertical des packages
+MenuMaitre -[hidden]down-> ServeurQuiz
+MenuJoueur -[hidden]down-> PontMqtt
+JoueurAutomatique -[hidden]down-> ServiceJeu
+Persistance -[hidden]down-> ClientTcp
+ServiceScores -[hidden]down-> ClientMqtt
+@enduml

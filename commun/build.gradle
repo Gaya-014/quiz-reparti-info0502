@@ -1,0 +1,8 @@
+plugins {
+    id 'java-library'
+}
+
+dependencies {
+    api 'org.json:json:20250517'
+    api 'org.eclipse.paho:org.eclipse.paho.client.mqttv3:1.2.5'
+}

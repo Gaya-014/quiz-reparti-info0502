@@ -1,0 +1,29 @@
+@startuml
+skinparam monochrome true
+skinparam shadowing false
+skinparam dpi 200
+left to right direction
+
+node "Serveur (10.11.16.117)" as N_SRV {
+  artifact "Serveur Quiz\n(Java 25 - TCP 5000)" as A_SRV
+  component "Broker Mosquitto\n(MQTT 1883)" as C_MQTT
+  database "Stockage JSON\n- utilisateurs.json\n- sessions.json\n- questions.json\n- scores.json" as DB
+
+  A_SRV -- DB : lecture / écriture
+  A_SRV --> C_MQTT : MQTT 1883 (localhost)\nPUB / SUB
+}
+
+node "Joueur (10.11.16.114)" as N_JOU {
+  artifact "Client Joueur\n(joueur.jar - CLI)" as A_JOU
+}
+
+node "Maître du Jeu (10.11.16.120)" as N_MAI {
+  artifact "Client Maître\n(maitre.jar - CLI)" as A_MAI
+}
+
+A_JOU --> A_SRV : TCP 5000\n(enveloppe JSON)
+A_MAI --> A_SRV : TCP 5000\n(enveloppe JSON)
+
+A_JOU --> C_MQTT : MQTT 1883 (QoS 1)\nPUB reponses / SUB questions, infos, joueurs
+A_MAI --> C_MQTT : MQTT 1883 (QoS 1)\nPUB maitre / SUB questions, infos, maitres
+@enduml

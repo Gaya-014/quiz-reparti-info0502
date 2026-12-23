@@ -1,0 +1,3 @@
+rootProject.name = 'projet-quiz'
+
+include 'commun', 'serveur', 'maitre', 'joueur', 'simulateur'

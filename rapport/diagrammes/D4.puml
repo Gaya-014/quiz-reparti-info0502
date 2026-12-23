@@ -1,0 +1,58 @@
+@startuml
+skinparam monochrome true
+skinparam shadowing false
+skinparam dpi 200
+skinparam sequenceMessageAlign center
+
+actor "Maître du jeu\n(prof)" as M
+actor "Joueur\n(alice)" as J
+participant "Serveur Quiz\n(TCP 5000)" as S
+participant "Broker MQTT\n(Mosquitto 1883)" as B
+
+== 1. Ouverture d'une session (TCP + abonnements MQTT) ==
+M -> S : CREER_SESSION(nom="Culture G")
+alt prof a le rôle MAITRE et aucune session ouverte
+  note right of S : Crée la session s1 dans sessions.json
+  S --> M : OK(sessionId="s1", topics={questions, reponses, infos, perso})
+  M -> B : SUBSCRIBE(quiz/maitres/prof,\nquiz/sessions/s1/questions, quiz/sessions/s1/infos)
+else Utilisateur sans rôle MAITRE
+  S --> M : ERREUR(code="ROLE_INTERDIT")
+else Une session est déjà ouverte
+  S --> M : ERREUR(code="SESSION_DEJA_OUVERTE")
+end
+
+== 2. Consultation des sessions ouvertes ==
+J -> S : LISTER_SESSIONS()
+S --> J : OK(sessions=[{id:"s1", nom:"Culture G", maitre:"prof", nbJoueurs:0}])
+
+== 3. Entrée d'un joueur dans la session ==
+J -> S : REJOINDRE_SESSION(sessionId="s1")
+alt Session ouverte et alice libre
+  note right of S : Ajoute alice à s1 (compteur d'absence = 0)
+  S --> J : OK(sessionId="s1", topics={questions, reponses, infos, perso})
+  J -> B : SUBSCRIBE(quiz/joueurs/alice,\nquiz/sessions/s1/questions, quiz/sessions/s1/infos)
+  S -> B : PUBLISH quiz/sessions/s1/infos : JOUEUR_ARRIVE(nickname="alice")
+  B --> M : callback(JOUEUR_ARRIVE: alice)
+  B --> J : callback(JOUEUR_ARRIVE: alice)
+else Session inexistante
+  S --> J : ERREUR(code="SESSION_INCONNUE")
+else Session fermée
+  S --> J : ERREUR(code="SESSION_FERMEE")
+else alice déjà dans une session
+  S --> J : ERREUR(code="DEJA_EN_SESSION")
+end
+
+== 4. Fermeture de la session par le maître ==
+M -> S : FERMER_SESSION(sessionId="s1")
+alt Session existante et prof est maître de s1
+  note right of S : Clôture s1 et sauvegarde les scores finaux
+  S -> B : PUBLISH quiz/sessions/s1/infos : SESSION_FERMEE(sessionId="s1")
+  B --> M : callback(SESSION_FERMEE)
+  B --> J : callback(SESSION_FERMEE)
+  S --> M : OK()
+else Session inexistante
+  S --> M : ERREUR(code="SESSION_INCONNUE")
+else Utilisateur non maître de s1
+  S --> M : ERREUR(code="ROLE_INTERDIT")
+end
+@enduml

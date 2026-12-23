@@ -1,0 +1,11 @@
+plugins {
+    id 'application'
+}
+
+dependencies {
+    implementation project(':commun')
+}
+
+application {
+    mainClass = 'edu.info0502.quiz.simulateur.AppSimulateur'
+}

@@ -1,0 +1,74 @@
+@startuml
+skinparam monochrome true
+skinparam shadowing false
+skinparam dpi 200
+skinparam sequenceMessageAlign center
+
+actor "Maître\n(prof)" as M
+participant "Broker MQTT\n(Mosquitto 1883)" as B
+participant "Serveur Quiz" as S
+actor "alice" as J1
+actor "bob" as J2
+actor "chloe" as J3
+actor "dylan" as J4
+
+== Lancement du tour (question q2, tour n°1 de la session s1) ==
+M -> B : PUBLISH quiz/sessions/s1/maitre\nPOSER_QUESTION(questionId="q2")
+B --> S : callback(POSER_QUESTION, emetteur="prof")
+note right of S
+  Vérifie prof est le maître de s1,
+  aucun tour en cours, au moins 1 joueur.
+  Démarre le chrono de 30 s (horloge du serveur)
+end note
+S -> B : PUBLISH quiz/maitres/prof\nQUESTION_LANCEE(numero=1, questionId="q2")
+B --> M : callback(QUESTION_LANCEE)
+S -> B : PUBLISH quiz/sessions/s1/questions\nQUESTION(numero=1, enonce="En quelle année Christophe Colomb\na-t-il découvert l'Amérique ?", duree=30, debut=t0)
+note right of B : QUESTION ne contient jamais\nles réponses acceptées
+B --> M : callback(QUESTION)
+B --> J1 : callback(QUESTION)
+B --> J2 : callback(QUESTION)
+B --> J3 : callback(QUESTION)
+B --> J4 : callback(QUESTION)
+
+== Réponses des joueurs (barème rang x temps) ==
+J1 -> B : PUBLISH quiz/sessions/s1/reponses\nREPONSE(numero=1, texte="1492") [t0 + 7,2 s]
+B --> S : callback(REPONSE, emetteur="alice")
+note right of S : Bonne, rang 1, moins de 10 s -> 7 pts\nabsence(alice) = 0
+S -> B : PUBLISH quiz/joueurs/alice\nRESULTAT_REPONSE(numero=1, correcte=true, rang=1, tempsMs=7200, points=7)
+B --> J1 : callback(RESULTAT_REPONSE)
+S -> B : PUBLISH quiz/sessions/s1/infos\nEVOLUTION(numero=1, nbBonnesReponses=1, dernierGagnant={alice, rang=1})
+
+J2 -> B : PUBLISH quiz/sessions/s1/reponses\nREPONSE(numero=1, texte="1429") [t0 + 9,0 s]
+B --> S : callback(REPONSE, emetteur="bob")
+note right of S : Fausse -> 0 pt, bob peut réessayer\nabsence(bob) = 0
+S -> B : PUBLISH quiz/joueurs/bob\nRESULTAT_REPONSE(numero=1, correcte=false)
+B --> J2 : callback(RESULTAT_REPONSE)
+
+J2 -> B : PUBLISH quiz/sessions/s1/reponses\nREPONSE(numero=1, texte="1492") [t0 + 14,5 s]
+B --> S : callback(REPONSE, emetteur="bob")
+note right of S : Bonne, rang 2, entre 10 et 20 s -> 4 pts
+S -> B : PUBLISH quiz/joueurs/bob\nRESULTAT_REPONSE(numero=1, correcte=true, rang=2, tempsMs=14500, points=4)
+B --> J2 : callback(RESULTAT_REPONSE)
+S -> B : PUBLISH quiz/sessions/s1/infos\nEVOLUTION(numero=1, nbBonnesReponses=2, dernierGagnant={bob, rang=2})
+
+J3 -> B : PUBLISH quiz/sessions/s1/reponses\nREPONSE(numero=1, texte="mille quatre cent quatre-vingt-douze") [t0 + 22,1 s]
+B --> S : callback(REPONSE, emetteur="chloe")
+note right of S : Bonne, rang 3, entre 20 et 30 s -> 1 pt\nabsence(chloe) = 0
+S -> B : PUBLISH quiz/joueurs/chloe\nRESULTAT_REPONSE(numero=1, correcte=true, rang=3, tempsMs=22100, points=1)
+B --> J3 : callback(RESULTAT_REPONSE)
+
+== Fin du tour : 3 bonnes réponses à t0 + 22,1 s ==
+note right of S
+  Arrêt du chrono.
+  dylan n'a pas répondu -> absence(dylan) = 1
+  Sauvegarde de scores.json
+end note
+S -> B : PUBLISH quiz/sessions/s1/infos\nFIN_QUESTION(numero=1, raison="TROIS_BONNES_REPONSES",\nbonneReponse="1492", gagnants=[alice 7 pts, bob 4 pts, chloe 1 pt])
+B --> M : callback(FIN_QUESTION)
+B --> J1 : callback(FIN_QUESTION)
+B --> J2 : callback(FIN_QUESTION)
+B --> J3 : callback(FIN_QUESTION)
+B --> J4 : callback(FIN_QUESTION)
+S -> B : PUBLISH quiz/maitres/prof\nTOUR_TERMINE(numero=1, raison="TROIS_BONNES_REPONSES", gagnants=[alice, bob, chloe])
+B --> M : callback(TOUR_TERMINE)
+@enduml
